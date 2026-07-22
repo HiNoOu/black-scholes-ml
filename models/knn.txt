@@ -1,0 +1,113 @@
+Here is a simple breakdown of every function in **`models/knn.py`** and **`main.py`**, explained step-by-step.
+
+---
+
+## 1. Inside `models/knn.py`
+
+### `def __init__(self, k=5, p=2, weights='uniform'):`
+
+> **What it is:** The Model's Settings Menu
+
+* Sets up your configuration preferences.
+* **`k`**: How many nearest neighbor options to look at (default is 5).
+* **`p`**: Which distance ruler to use ($1 = \text{Manhattan/block distance}$, $2 = \text{Euclidean/straight-line distance}$).
+* **`weights`**: How votes are counted (`'uniform'` means every neighbor gets equal say; `'distance'` means closer neighbors get a bigger say).
+
+---
+
+### `def fit(self, X, y):`
+
+> **What it is:** The Memory Bank
+
+* KNN is a "lazy learner"—it doesn't do complex calculations here. It simply takes the training features (`X`) and prices (`y`) and saves them in memory for later.
+
+---
+
+### `def _predict_single(self, x_test):`
+
+> **What it is:** The core engine that prices **one single option**
+
+* **Step 1 (Measure Distance):** Calculates how far this single test option is from all 4,000 training options using the selected distance rule ($p$).
+* **Step 2 (Find Neighbors):** Uses `np.argsort()` to pick the indices of the $k$ closest contracts.
+* **Step 3 (Calculate Price):**
+* If `weights='uniform'`, it takes the average price of those $k$ neighbors.
+* If `weights='distance'`, it gives nearby neighbors a bigger weight ($1 / \text{distance}$) and takes a weighted average.
+
+
+
+---
+
+### `def predict(self, X_test):`
+
+> **What it is:** The Assembly Line
+
+* Loops through every row in your test dataset (`X_test`), calls `_predict_single()` for each row, and stacks all predictions together into a single NumPy array.
+
+---
+
+## 2. Inside `main.py`
+
+### `def main():`
+
+> **What it is:** The Director / Manager
+
+* Controls the entire workflow from start to finish across 4 stages:
+
+1. **Data Prep:** Calls `Generate_OptionData()` to generate contracts and splits them into training/testing sets.
+2. **Scaling:** Uses `Std_Scaler()` to standardize all features to mean = $0$ and std = $1$.
+3. **Grid Search (The Experiment):** Loops through combinations of $k$, $p$, and `weights` to train and evaluate a model for every setup.
+4. **Result Tracker:** Calculates the Mean Absolute Error (MAE) for each setup and prints out the combination that achieved the lowest error.
+
+---
+
+### `if __name__ == "__main__":`
+
+> **What it is:** The Start Switch
+
+* Ensures `main()` runs **only** when you execute `python main.py` directly in your terminal, preventing accidental runs if another file imports `main.py`.
+
+
+`k_targets` grabs the **actual historical option prices** of the $k$ closest neighbors we found.
+
+Here is the 2-step breakdown of how it works inside `_predict_single`:
+
+---
+
+### Step 1: Finding the Nearest Neighbors
+
+First, `np.argsort(distances)[:self.k]` gives us `k_indices` — which are the **row numbers (indices)** of the closest options.
+
+For example, if $k=3$, `k_indices` might be `[102, 45, 889]`. These are the row numbers of the 3 most similar options in your training data.
+
+---
+
+### Step 2: Fetching Their Prices (`k_targets`)
+
+`self.y_train` is the array containing all 4,000 target option prices from your training set.
+
+When you write:
+
+```python
+k_targets = self.y_train[k_indices]
+
+```
+
+NumPy goes to rows `102`, `45`, and `889` in `y_train` and pulls out their prices:
+
+$$\text{k\_targets} = [\$12.50,\; \$12.10,\; \$12.80]$$
+
+---
+
+### Why do we need `k_targets`?
+
+Once we have those actual prices, we use them to calculate our final prediction for the new test option:
+
+* **If `uniform`:** It takes the simple average of `k_targets`:
+
+$$\text{Predicted Price} = \frac{12.50 + 12.10 + 12.80}{3} = \mathbf{\$12.46}$$
+
+
+* **If `distance`:** It uses `k_targets` in a weighted average, giving higher weight to the closest neighbor's price.
+
+In short: **`k_indices` tells us *which* options are closest,
+ and `k_targets` gives us their *prices*.**
